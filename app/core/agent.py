@@ -76,8 +76,11 @@ class Agent:
             # 每轮流式开始前显示「正在处理」(首轮亦然,占位阶段即可见)
             await renderer.set_status(_STATUS_THINKING)
 
+            # 最后一轮收尾禁用工具,确保模型基于已获取结果直接作答而不被截断
+            round_tools = [] if round_no > MAX_TOOL_ROUNDS else tools
+
             try:
-                async for ev in self._chat.stream_chat(convo, tools=tools):
+                async for ev in self._chat.stream_chat(convo, tools=round_tools):
                     if ev.kind == "content":
                         full_text += ev.text
                         display = _strip_meta_prefix(full_text)

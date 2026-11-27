@@ -335,13 +335,16 @@ def build_dispatcher(
             return "长期记忆中没有相关内容。"
         return "相关记忆:\n" + "\n".join(f"- {m.text}" for m in mems)
 
-    d.register("generate_image", generate_image)
-    d.register("generate_video", generate_video)
-    d.register("synthesize_speech", synthesize_speech)
-    d.register("generate_music", generate_music)
-    d.register("clone_voice", clone_voice)
-    d.register("design_voice", design_voice)
-    d.register("list_voices", list_voices)
+    if svc.image_api is not None:
+        d.register("generate_image", generate_image)
+    if svc.tts_api is not None:
+        d.register("synthesize_speech", synthesize_speech)
+    if svc.mmx is not None:
+        d.register("generate_video", generate_video)
+        d.register("generate_music", generate_music)
+        d.register("clone_voice", clone_voice)
+        d.register("design_voice", design_voice)
+        d.register("list_voices", list_voices)
     d.register("web_search", web_search)
     d.register("web_fetch", web_fetch)
     if enable_memory:
