@@ -41,7 +41,8 @@ class OpenAIImageAPI:
         hint = f" (aspect ratio {aspect_ratio})" if aspect_ratio and aspect_ratio != "1:1" else ""
         payload: dict[str, Any] = {
             "model": model,
-            "input": f"{prompt}{hint}",
+            "instructions": "Generate and return the requested image directly.",
+            "input": f"Generate an image{hint}: {prompt}",
             "stream": False,
             "store": False,
         }
