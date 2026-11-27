@@ -253,11 +253,33 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
 # 剔除后模型根本看不到这两个工具,不会尝试调用,从源头杜绝 Guest 写/读永久记忆。
 _MEMORY_TOOL_NAMES = frozenset({"save_memory", "search_memory"})
 
+# 依赖 MiniMax 媒体接口的工具(未配置 MINIMAX_API_KEYS 时剔除)
+_MINIMAX_MEDIA_TOOL_NAMES = frozenset({
+    "generate_image",
+    "generate_video",
+    "synthesize_speech",
+    "generate_music",
+    "clone_voice",
+    "design_voice",
+    "list_voices",
+})
+
+
+def filter_tools(*, enable_memory: bool = True, enable_media: bool = True) -> list[dict[str, Any]]:
+    """按运行能力过滤工具 schema 副本。"""
+    excluded: set[str] = set()
+    if not enable_memory:
+        excluded.update(_MEMORY_TOOL_NAMES)
+    if not enable_media:
+        excluded.update(_MINIMAX_MEDIA_TOOL_NAMES)
+    if not excluded:
+        return list(TOOL_SCHEMAS)
+    return [t for t in TOOL_SCHEMAS if t["function"]["name"] not in excluded]
+
 
 def tools_without_memory() -> list[dict[str, Any]]:
     """返回剔除记忆工具后的 schema 副本(Guest 模式用)。"""
-    return [t for t in TOOL_SCHEMAS
-            if t["function"]["name"] not in _MEMORY_TOOL_NAMES]
+    return filter_tools(enable_memory=False, enable_media=True)
 
 
 ToolFunc = Callable[[dict[str, Any]], Awaitable[str]]

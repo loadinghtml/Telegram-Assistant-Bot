@@ -139,11 +139,15 @@ async def build_content(
                 url = await to_data_url(data, guess_mime(name, "image/png"))
                 blocks.append({"type": "image_url", "image_url": {"url": url}})
             elif ext in _DOC_EXTS:
-                file_id = await svc.files_api.upload(data, name)
-                blocks.append({"type": "text",
-                               "text": f"(用户上传了文档 {name},文件引用 mm_file://{file_id})"})
-                log.info("入站文档已转存FilesAPI", 会话=chat_id,
-                         文件名=name, 文件ID=file_id)
+                if svc.files_api is None:
+                    blocks.append({"type": "text",
+                                   "text": f"(用户上传了文档 {name},未配置 MINIMAX_API_KEYS 暂不支持文件转存)"})
+                else:
+                    file_id = await svc.files_api.upload(data, name)
+                    blocks.append({"type": "text",
+                                   "text": f"(用户上传了文档 {name},文件引用 mm_file://{file_id})"})
+                    log.info("入站文档已转存FilesAPI", 会话=chat_id,
+                             文件名=name, 文件ID=file_id)
             else:
                 blocks.append({"type": "text",
                                "text": f"(用户上传了暂不支持解析的文件:{name})"})

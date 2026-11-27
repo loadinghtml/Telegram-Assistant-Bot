@@ -10,7 +10,7 @@ from aiogram.types import Message
 from app.core.delivery import DirectDelivery, GuestDelivery, MediaDelivery
 from app.core.richmsg import RichAttachmentCollector
 from app.core.streaming import GuestRenderer, StreamRenderer
-from app.core.tools import ToolDispatcher, tools_without_memory
+from app.core.tools import ToolDispatcher, filter_tools
 from app.db.models import User
 from app.handlers.media import ReferenceAssets
 from app.handlers.mentions import strip_bot_mention
@@ -502,9 +502,12 @@ async def run_chat_pipeline(
         dispatcher = build_dispatcher(svc, user, chat_id, scope, scope_owner,
                                       delivery, references=references,
                                       enable_memory=enable_memory)
-        # Guest(enable_memory=False):从工具 schema 中剔除记忆工具,
-        # 让模型根本看不到这两个工具,杜绝调用尝试。
-        active_tools = tools_without_memory() if not enable_memory else None
+        # Guest(enable_memory=False):从工具 schema 中剔除记忆工具;
+        # 未配置 MINIMAX_API_KEYS 时剔除 MiniMax 专属媒体工具。
+        active_tools = filter_tools(
+            enable_memory=enable_memory,
+            enable_media=(svc.mmx is not None),
+        )
         result = await svc.agent.run(messages, renderer, dispatcher,
                                      tools=active_tools,
                                      show_thinking=show_thinking)

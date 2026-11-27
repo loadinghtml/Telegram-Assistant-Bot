@@ -24,7 +24,14 @@ class Settings(BaseSettings):
     mode: str = "webhook"  # webhook | polling
     superadmin_ids: str = ""
 
-    # ── MiniMax ────────────────────────────────────────────────
+    # ── AI 对话提供商 (OpenAI Responses v1 / MiniMax) ─────────
+    ai_provider: str = "responses"  # responses | minimax
+    openai_api_keys: str = ""
+    openai_api_key: str = ""  # 兼容单 Key 变量 OPENAI_API_KEY
+    openai_base_url: str = "https://api.openai.com/v1"
+    openai_reasoning_effort: str = ""  # "" | low | medium | high
+
+    # ── MiniMax (可选:用于图片/视频/语音/音乐/搜索等媒体工具) ─
     # 多 Key:逗号分隔;兼容旧的单 Key 变量 MINIMAX_API_KEY
     minimax_api_keys: str = ""
     minimax_api_key: str = ""  # 兼容旧配置(单个 key)
@@ -35,8 +42,8 @@ class Settings(BaseSettings):
     mmx_callback_secret: str = ""
 
     # ── 模型 ───────────────────────────────────────────────────
-    model_chat: str = "MiniMax-M3"
-    model_summary: str = "MiniMax-M2.7-highspeed"
+    model_chat: str = "gpt-4o"
+    model_summary: str = "gpt-4o-mini"
     model_tts: str = "speech-2.8-hd"
     model_image: str = "image-01"
     model_video: str = "MiniMax-Hailuo-2.3"
@@ -99,11 +106,21 @@ class Settings(BaseSettings):
             raise ValueError(f"MODE 必须是 webhook 或 polling,当前值: {v!r}")
         return v
 
+    @field_validator("ai_provider")
+    @classmethod
+    def _check_ai_provider(cls, v: str) -> str:
+        v = v.strip().lower()
+        if v not in ("responses", "minimax"):
+            raise ValueError(f"AI_PROVIDER 必须是 responses 或 minimax,当前值: {v!r}")
+        return v
+
     @model_validator(mode="after")
     def _merge_legacy_key(self) -> Settings:
         # 旧的单 Key 变量并入多 Key 列表(若多 Key 未配置)
         if not self.minimax_api_keys.strip() and self.minimax_api_key.strip():
             self.minimax_api_keys = self.minimax_api_key.strip()
+        if not self.openai_api_keys.strip() and self.openai_api_key.strip():
+            self.openai_api_keys = self.openai_api_key.strip()
         return self
 
     def validate_for_startup(self) -> list[str]:
@@ -115,8 +132,10 @@ class Settings(BaseSettings):
         errors: list[str] = []
         if not self.bot_token.strip():
             errors.append("缺少 BOT_TOKEN(复制 .env.example 为 .env 并填写)")
-        if not self.minimax_keys:
-            errors.append("缺少 MINIMAX_API_KEYS(逗号分隔填写至少一个)")
+        if self.ai_provider == "responses" and not self.openai_keys:
+            errors.append("AI_PROVIDER=responses 时必须配置 OPENAI_API_KEYS(或 OPENAI_API_KEY)")
+        if self.ai_provider == "minimax" and not self.minimax_keys:
+            errors.append("AI_PROVIDER=minimax 时必须配置 MINIMAX_API_KEYS")
         if self.mode == "webhook":
             if not self.webhook_host.strip():
                 errors.append("webhook 模式必须配置 WEBHOOK_HOST(TLS 由反代提供)")
@@ -128,17 +147,26 @@ class Settings(BaseSettings):
         return errors
 
     # ── 派生属性 ───────────────────────────────────────────────
-    @property
-    def minimax_keys(self) -> list[str]:
-        """解析后的 MiniMax API Key 列表(已去空白、去重、保持顺序)。"""
+    @staticmethod
+    def _split_keys(raw_keys: str) -> list[str]:
         seen: set[str] = set()
         keys: list[str] = []
-        for raw in self.minimax_api_keys.split(","):
+        for raw in raw_keys.split(","):
             k = raw.strip()
             if k and k not in seen:
                 seen.add(k)
                 keys.append(k)
         return keys
+
+    @property
+    def openai_keys(self) -> list[str]:
+        """解析后的 OpenAI / sub2api API Key 列表(已去空白、去重、保持顺序)。"""
+        return self._split_keys(self.openai_api_keys)
+
+    @property
+    def minimax_keys(self) -> list[str]:
+        """解析后的 MiniMax API Key 列表(已去空白、去重、保持顺序)。"""
+        return self._split_keys(self.minimax_api_keys)
 
     @property
     def superadmin_id_list(self) -> list[int]:

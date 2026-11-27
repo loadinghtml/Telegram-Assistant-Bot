@@ -4,6 +4,7 @@ from __future__ import annotations
 from aiogram import Router
 from aiogram.types import ErrorEvent
 
+from app.ai.client import AllResponsesKeysFailedError, ResponsesAPIError
 from app.logging import get_logger
 from app.minimax.client import AllKeysFailedError, MiniMaxError
 from app.search.router import AllProvidersFailed
@@ -23,14 +24,14 @@ async def on_error(event: ErrorEvent) -> bool:
     if msg is not None:
         chat_id = msg.chat.id
 
-    if isinstance(exc, AllKeysFailedError):
+    if isinstance(exc, (AllKeysFailedError, AllResponsesKeysFailedError)):
         user_text = exc.user_message()
-        log.error("全局异常: 所有MiniMax Key失败", 会话=chat_id,
+        log.error("全局异常: 所有API Key失败", 会话=chat_id,
                   尝试明细=len(exc.attempts))
-    elif isinstance(exc, MiniMaxError):
+    elif isinstance(exc, (MiniMaxError, ResponsesAPIError)):
         user_text = exc.user_message()
-        log.error("全局异常: MiniMax业务错误", 会话=chat_id, 错误码=exc.code,
-                  详情=exc.msg, 追踪ID=exc.trace_id)
+        log.error("全局异常: AI服务业务错误", 会话=chat_id,
+                  异常类型=type(exc).__name__, 详情=exc.msg)
     elif isinstance(exc, AllProvidersFailed):
         user_text = exc.user_message()
         log.error("全局异常: 搜索全败", 会话=chat_id, 查询=exc.query[:80])

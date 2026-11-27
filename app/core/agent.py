@@ -10,6 +10,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from app.ai.client import AllResponsesKeysFailedError, ResponsesAPIError
 from app.core.streaming import _STATUS_THINKING, StreamRenderer, _status_for_tool
 from app.core.tools import TOOL_SCHEMAS, ToolDispatcher
 from app.logging import get_logger
@@ -95,9 +96,10 @@ class Agent:
                         result.total_tokens += ev.total_tokens
                     elif ev.kind == "finish" and not finish:
                         finish = ev.finish_reason
-            except (AllKeysFailedError, MiniMaxError) as e:
+            except (AllKeysFailedError, MiniMaxError,
+                    AllResponsesKeysFailedError, ResponsesAPIError) as e:
                 # 已流出的部分尽量定稿,再附错误说明
-                user_msg = e.user_message() if isinstance(e, (AllKeysFailedError, MiniMaxError)) else str(e)
+                user_msg = e.user_message()
                 log.error("Agent对话中断", 轮次=round_no, 异常类型=type(e).__name__,
                           已收文本长度=len(full_text), 报错=user_msg)
                 if full_text.strip():
