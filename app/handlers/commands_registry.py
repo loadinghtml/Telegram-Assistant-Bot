@@ -24,7 +24,34 @@ from app.logging import get_logger
 
 log = get_logger("handlers.commands_registry")
 
-BOT_DESCRIPTION = "🤖 助理机器人 · 支持对话/绘图/视频/语音/联网搜索/持久记忆。直接发消息即可聊天。"
+BOT_DESCRIPTION = "🤖 助理机器人 · 支持对话/绘图/联网搜索/持久记忆。直接发消息即可聊天。"
+
+_MINIMAX_ONLY_CMDS = frozenset({"video", "music", "clone", "voices", "design_voice", "mmxquota"})
+_CAPABILITIES: dict[str, bool] = {
+    "enable_image": True,
+    "enable_tts": False,
+    "enable_minimax": False,
+}
+
+
+def _disabled_commands(
+    *,
+    enable_image: bool,
+    enable_tts: bool,
+    enable_minimax: bool,
+) -> set[str]:
+    disabled: set[str] = set()
+    if not enable_minimax:
+        disabled.update(_MINIMAX_ONLY_CMDS)
+    if not enable_image:
+        disabled.add("image")
+    if not enable_tts:
+        disabled.add("tts")
+    return disabled
+
+
+def _filter_specs(specs: list[CmdSpec], disabled: set[str]) -> list[CmdSpec]:
+    return [s for s in specs if s.command not in disabled]
 
 
 @dataclass(frozen=True)
@@ -80,18 +107,40 @@ def _to_bot_commands(specs: list[CmdSpec]) -> list[BotCommand]:
     return [BotCommand(command=s.command, description=s.description) for s in specs]
 
 
-def build_help_html() -> str:
+def build_help_html(
+    *,
+    enable_image: bool | None = None,
+    enable_tts: bool | None = None,
+    enable_minimax: bool | None = None,
+) -> str:
     """供 /help 与导航键盘展示的 HTML(单一数据源,避免与菜单漂移)。
 
     按类别分组,每条命令带中文描述;命令用 <code> 包裹,类别标题加粗。
     """
+    img = _CAPABILITIES["enable_image"] if enable_image is None else enable_image
+    tts = _CAPABILITIES["enable_tts"] if enable_tts is None else enable_tts
+    mmx = _CAPABILITIES["enable_minimax"] if enable_minimax is None else enable_minimax
+    disabled = _disabled_commands(enable_image=img, enable_tts=tts, enable_minimax=mmx)
+
     def _group(title: str, specs: list[CmdSpec]) -> str:
-        items = "\n".join(f"  /{s.command} · {s.description}" for s in specs)
+        filtered = _filter_specs(specs, disabled)
+        if not filtered:
+            return ""
+        items = "\n".join(f"  /{s.command} · {s.description}" for s in filtered)
         return f"<b>{title}</b>\n{items}"
+
+    caps = ["对话"]
+    if img:
+        caps.append("绘图")
+    if mmx:
+        caps.append("视频")
+    if tts or mmx:
+        caps.append("语音")
+    caps.extend(["联网搜索", "持久记忆"])
 
     parts = [
         "<b>🤖 助理机器人</b>",
-        "直接发消息即可聊天,支持对话 / 绘图 / 视频 / 语音 / 联网搜索 / 持久记忆。",
+        f"直接发消息即可聊天,支持{' / '.join(caps)}。",
         _group("基础", USER_COMMANDS[:2]),
         _group("会话与账户", USER_COMMANDS[2:5]),
         _group("持久记忆", USER_COMMANDS[5:8]),
@@ -100,21 +149,36 @@ def build_help_html() -> str:
         _group("管理员", ADMIN_COMMANDS),
         _group("超管", SUPERADMIN_COMMANDS),
     ]
-    return "\n\n".join(parts)
+    return "\n\n".join(p for p in parts if p)
 
 
 async def register_commands(
     bot: Bot,
     daos: DAOBundle,
     superadmin_ids: list[int],
+    *,
+    enable_image: bool = True,
+    enable_tts: bool = False,
+    enable_minimax: bool = False,
 ) -> int:
     """注册分级命令菜单到 Telegram。返回已注册的 scope 数。
 
     任何单步失败只告警不中断(命令菜单不可用不应阻止 bot 启动)。
     """
-    user_cmds = _to_bot_commands(USER_COMMANDS)
-    admin_cmds = _to_bot_commands(USER_COMMANDS + ADMIN_COMMANDS)
-    super_cmds = _to_bot_commands(USER_COMMANDS + ADMIN_COMMANDS + SUPERADMIN_COMMANDS)
+    _CAPABILITIES["enable_image"] = enable_image
+    _CAPABILITIES["enable_tts"] = enable_tts
+    _CAPABILITIES["enable_minimax"] = enable_minimax
+    disabled = _disabled_commands(
+        enable_image=enable_image,
+        enable_tts=enable_tts,
+        enable_minimax=enable_minimax,
+    )
+    active_user = _filter_specs(USER_COMMANDS, disabled)
+    active_admin = _filter_specs(ADMIN_COMMANDS, disabled)
+
+    user_cmds = _to_bot_commands(active_user)
+    admin_cmds = _to_bot_commands(active_user + active_admin)
+    super_cmds = _to_bot_commands(active_user + active_admin + SUPERADMIN_COMMANDS)
     n = 0
 
     # 1. 默认 scope:所有用户

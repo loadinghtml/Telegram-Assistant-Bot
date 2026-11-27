@@ -77,7 +77,14 @@ async def run() -> None:
     # 注册分级命令菜单(中文标注)+ bot 描述;失败不中断启动
     from app.handlers.commands_registry import register_commands
     try:
-        await register_commands(bot, svc.daos, settings.superadmin_id_list)
+        await register_commands(
+            bot,
+            svc.daos,
+            settings.superadmin_id_list,
+            enable_image=(svc.image_api is not None),
+            enable_tts=(svc.tts_api is not None),
+            enable_minimax=(svc.mmx is not None),
+        )
     except Exception as e:
         log.warning("命令菜单注册整体失败(忽略)", 错误=str(e)[:160])
 
