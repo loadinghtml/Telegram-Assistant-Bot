@@ -24,7 +24,7 @@ async def client_env():
     svc = MagicMock()
     svc.daos = daos
     svc.registry = registry
-    svc.mmx.key_count = 2
+    svc.responses_client.key_count = 2
     svc.workers.finalize_video = AsyncMock()
     svc.workers.handle_video_failed_callback = AsyncMock()
     svc.settings.webhook_secret = "s3cret"
@@ -120,7 +120,7 @@ async def test_healthz(client_env):
     assert resp.status == 200
     body = await resp.json()
     assert body["ok"] is True
-    assert body["MiniMaxKey数"] == 2
+    assert body["AIKey数"] == 2
 
 
 async def test_webhook_requires_secret(client_env):
