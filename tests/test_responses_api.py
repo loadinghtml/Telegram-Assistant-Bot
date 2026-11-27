@@ -11,12 +11,14 @@ from app.ai.client import (
     ResponsesAPIError,
     ResponsesClient,
 )
+from app.ai.image import OpenAIImageAPI
 from app.ai.responses import (
     ResponsesChatAPI,
     extract_output_text,
     messages_to_responses_input,
     tools_to_responses,
 )
+from app.ai.tts import OpenAITTSAPI
 from app.config import Settings
 from app.core.tools import filter_tools
 
@@ -191,5 +193,37 @@ def test_settings_validation_and_filter_tools():
     no_media = filter_tools(enable_memory=True, enable_media=False)
     names = {t["function"]["name"] for t in no_media}
     assert "web_search" in names
-    assert "generate_image" not in names
+    assert "generate_image" in names
+    assert "synthesize_speech" in names
     assert "generate_video" not in names
+    assert "generate_music" not in names
+
+
+async def test_openai_image_and_tts_adapters():
+    def img_handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        assert request.url.path == "/v1/images/generations"
+        assert body["size"] == "1536x1024"
+        return httpx.Response(200, json={"data": [{"b64_json": "QUFB"}]})
+
+    c1 = ResponsesClient(["sk-1"], "https://api.openai.com/v1")
+    c1._http = httpx.AsyncClient(transport=httpx.MockTransport(img_handler))
+    img_api = OpenAIImageAPI(c1, "gpt-image-1")
+    urls = await img_api.generate("a cat", aspect_ratio="16:9", n=1)
+    await c1.close()
+    assert urls == ["data:image/png;base64,QUFB"]
+
+    def tts_handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8"))
+        assert request.url.path == "/v1/audio/speech"
+        assert body["voice"] == "alloy"
+        return httpx.Response(200, content=b"ID3mp3bytes")
+
+    c2 = ResponsesClient(["sk-1"], "https://api.openai.com/v1")
+    c2._http = httpx.AsyncClient(transport=httpx.MockTransport(tts_handler))
+    tts_api = OpenAITTSAPI(c2, "gpt-4o-mini-tts", default_voice="alloy")
+    audio, url, dur = await tts_api.synthesize("你好世界", voice_id="invalid_voice")
+    await c2.close()
+    assert audio == b"ID3mp3bytes"
+    assert url is None
+    assert dur == 0

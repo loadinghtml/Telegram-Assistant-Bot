@@ -5,7 +5,9 @@ import httpx
 from aiogram import Bot
 
 from app.ai.client import ResponsesClient
+from app.ai.image import OpenAIImageAPI
 from app.ai.responses import ResponsesChatAPI
+from app.ai.tts import OpenAITTSAPI
 from app.config import Settings
 from app.core.agent import Agent
 from app.core.compaction import Compactor
@@ -17,19 +19,9 @@ from app.core.workers import GenWorkerPool
 from app.db.dao import DAOBundle
 from app.db.engine import Database
 from app.logging import get_logger
-from app.minimax.chat import ChatAPI
-from app.minimax.client import MiniMaxClient
-from app.minimax.files import FilesAPI
-from app.minimax.image import ImageAPI
-from app.minimax.music import MusicAPI
-from app.minimax.quota import QuotaAPI
-from app.minimax.tts import TTSAPI
-from app.minimax.video import VideoAPI
-from app.minimax.voice import VoiceAPI
 from app.search.brave import BraveProvider
 from app.search.duckduckgo import DuckDuckGoProvider
 from app.search.firecrawl import FirecrawlProvider
-from app.search.minimax import MiniMaxSearchProvider
 from app.search.router import SearchRouter
 
 log = get_logger("services")
@@ -60,49 +52,33 @@ class Services:
         self.limiter = SendRateLimiter(settings.tg_global_send_rate)
         self.registry = TaskRegistry()
 
-        # MiniMax(可选:用于图片/视频/语音/音乐/搜索等媒体工具)
-        self.mmx: MiniMaxClient | None = None
-        if settings.minimax_keys:
-            self.mmx = MiniMaxClient(
-                settings.minimax_keys,
-                settings.minimax_base_url,
-                max_connections=settings.httpx_max_connections,
-            )
-            self.tts_api = TTSAPI(self.mmx, settings.model_tts)
-            self.image_api = ImageAPI(self.mmx, settings.model_image)
-            self.video_api = VideoAPI(self.mmx, settings.model_video)
-            self.music_api = MusicAPI(self.mmx, settings.model_music)
-            self.files_api = FilesAPI(self.mmx)
-            self.voice_api = VoiceAPI(self.mmx)
-            self.quota_api = QuotaAPI(self.mmx)
-        else:
-            self.tts_api = None
-            self.image_api = None
-            self.video_api = None
-            self.music_api = None
-            self.files_api = None
-            self.voice_api = None
-            self.quota_api = None
+        # 已停用 MiniMax API; 保留属性为 None 以兼容旧引用
+        self.mmx = None
+        self.video_api = None
+        self.music_api = None
+        self.files_api = None
+        self.voice_api = None
+        self.quota_api = None
 
-        # 对话 API(OpenAI Responses v1 或 MiniMax Chat Completions)
-        self.responses_client: ResponsesClient | None = None
-        if settings.ai_provider == "responses":
-            self.responses_client = ResponsesClient(
-                settings.openai_keys,
-                settings.openai_base_url,
-                max_connections=settings.httpx_max_connections,
-            )
-            self.chat_api = ResponsesChatAPI(
-                self.responses_client,
-                settings.model_chat,
-                reasoning_effort=settings.openai_reasoning_effort,
-            )
-        else:
-            if self.mmx is None:
-                raise ValueError("AI_PROVIDER=minimax 时必须配置 MINIMAX_API_KEYS")
-            self.chat_api = ChatAPI(self.mmx, settings.model_chat)
+        # OpenAI Responses v1 / sub2api 客户端(对话 + 图片生成 + 语音合成)
+        self.responses_client = ResponsesClient(
+            settings.openai_keys,
+            settings.openai_base_url,
+            max_connections=settings.httpx_max_connections,
+        )
+        self.chat_api = ResponsesChatAPI(
+            self.responses_client,
+            settings.model_chat,
+            reasoning_effort=settings.openai_reasoning_effort,
+        )
+        self.image_api = OpenAIImageAPI(self.responses_client, settings.model_image)
+        self.tts_api = OpenAITTSAPI(
+            self.responses_client,
+            settings.model_tts,
+            default_voice=settings.openai_tts_voice,
+        )
 
-        # 搜索(独立 httpx 单例,与 MiniMax 隔离)
+        # 搜索(独立 httpx 单例)
         self.search_http = httpx.AsyncClient(
             timeout=httpx.Timeout(20.0, connect=8.0),
             limits=httpx.Limits(max_connections=settings.httpx_max_connections),
@@ -118,11 +94,6 @@ class Services:
                     self.search_http, settings.brave_api_key, settings.brave_timeout_s))
             elif name == "duckduckgo":
                 providers.append(DuckDuckGoProvider(settings.ddg_timeout_s))
-            elif name == "minimax" and settings.minimax_keys:
-                # 复用全部 MiniMax Key(Token Plan 订阅),多 Key fallback
-                providers.append(MiniMaxSearchProvider(
-                    self.search_http, settings.minimax_keys,
-                    settings.minimax_base_url, settings.minimax_search_timeout_s))
         self.search = SearchRouter(providers, self.search_http)
 
         # 上层服务
@@ -149,17 +120,13 @@ class Services:
             await self.daos.users.ensure_superadmin(sid)
         if self.settings.superadmin_id_list:
             log.info("超级管理员已就位", 名单=self.settings.superadmin_id_list)
-        recovered = await self.workers.recover_pending() if self.mmx is not None else 0
-        log.info("服务容器启动完成", 对话引擎=self.settings.ai_provider,
-                 MiniMaxKey数=self.mmx.key_count if self.mmx else 0,
-                 恢复任务数=recovered, 模式=self.settings.mode)
+        log.info("服务容器启动完成", 对话引擎="responses",
+                 APIKey数=self.responses_client.key_count,
+                 模式=self.settings.mode)
 
     async def shutdown(self) -> None:
         await self.registry.shutdown()
-        if self.responses_client is not None:
-            await self.responses_client.close()
-        if self.mmx is not None:
-            await self.mmx.close()
+        await self.responses_client.close()
         await self.search_http.aclose()
         await self.db.close()
         log.info("服务容器已关停")

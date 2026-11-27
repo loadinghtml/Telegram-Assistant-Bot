@@ -187,6 +187,37 @@ class ResponsesClient:
                     await asyncio.sleep(0.5)
         raise AllResponsesKeysFailedError(endpoint, attempts)
 
+    async def post_bytes(self, endpoint: str, payload: dict[str, Any]) -> bytes:
+        """多 Key fallback 二进制 POST 请求(用于 /audio/speech 等返回音频流的接口)。"""
+        attempts: list[dict[str, Any]] = []
+        url = f"{self._base_url}{endpoint}"
+        for key_idx, key in enumerate(self._keys, start=1):
+            for attempt in range(1, self.RETRIES_PER_KEY + 2):
+                t0 = time.monotonic()
+                try:
+                    resp = await self._http.post(
+                        url, headers=self._headers(key), json=payload,
+                    )
+                    if resp.status_code >= 400:
+                        self._raise_for_status(resp.status_code, resp.text)
+                    log.info("Responses二进制请求成功", 接口=endpoint, Key序号=key_idx,
+                             Key=mask_key(key), 尝试=attempt,
+                             字节数=len(resp.content),
+                             耗时毫秒=round((time.monotonic() - t0) * 1000))
+                    return resp.content
+                except ResponsesAPIError as e:
+                    if not e.retryable:
+                        raise
+                    attempts.append({"key_index": key_idx, "key": mask_key(key),
+                                     "attempt": attempt, "error": str(e)})
+                except (httpx.TimeoutException, httpx.HTTPError) as e:
+                    attempts.append({"key_index": key_idx, "key": mask_key(key),
+                                     "attempt": attempt,
+                                     "error": f"{type(e).__name__}: {e}"})
+                if attempt == 1:
+                    await asyncio.sleep(0.5)
+        raise AllResponsesKeysFailedError(endpoint, attempts)
+
     async def stream_sse(
         self, endpoint: str, payload: dict[str, Any],
     ) -> AsyncIterator[dict[str, Any]]:

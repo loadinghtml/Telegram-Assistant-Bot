@@ -66,32 +66,16 @@ def build_dispatcher(
         check = await svc.quota.precheck(user, "calls", svc.quota.call_weight("image"))
         if not check.ok:
             return check.denial_text()
-        # 参考图片:自动图生图(用户发送/回复了图片)
-        subject_ref: list[dict[str, Any]] | None = None
-        style: dict[str, Any] | None = None
-        model: str | None = None
-        if refs.images:
-            subject_ref = [{"type": "character", "image_file": refs.images[0]}]
-        # 画风预设 → image-01-live 模型
-        style_type = args.get("style_type")
-        if style_type:
-            model = "image-01-live"
-            style = {"style_type": style_type, "style_weight": 0.8}
-
         urls = await svc.image_api.generate(
             args["prompt"],
             aspect_ratio=args.get("aspect_ratio", "1:1"),
             n=int(args.get("n", 1)),
-            subject_reference=subject_ref,
-            model=model,
-            style=style,
         )
         if not urls:
             return "图片生成失败:未返回图片"
         total = len(urls)
         sent = 0
         attached: list[str] = []
-        mode_tag = "图生图" if subject_ref else "文生图"
         for i, u in enumerate(urls):
             rich_att = await delivery.attach_rich_media(
                 "image", u, label=f"生成图片 {i + 1}",
@@ -100,7 +84,6 @@ def build_dispatcher(
                 attached.append(rich_att.markdown)
                 sent += 1
             elif delivery.is_guest:
-                # Guest 单 inline 消息:仅首张作为媒体,其余不展示(在 note 注明)
                 if i == 0:
                     note = (f"\n\n⚠️ 共生成 {total} 张,Guest 模式仅展示首张。"
                             if total > 1 else "")
@@ -108,7 +91,7 @@ def build_dispatcher(
                     if ok:
                         sent += 1
                 else:
-                    sent += 1  # 计数但不投递
+                    sent += 1
             else:
                 ok = await delivery.send_photo(u)
                 if ok:
@@ -117,12 +100,12 @@ def build_dispatcher(
                                chat_id=chat_id, kind="image")
         if attached:
             return (
-                f"已生成 {sent} 张图片({mode_tag})。"
+                f"已生成 {sent} 张图片。"
                 "请在最终回复中把下面 Rich Markdown 媒体块放在语义合适的位置;"
                 "不要只把链接堆在开头或结尾。若需要说明图片,先写说明再插入对应媒体块。\n"
                 + "\n\n".join(attached)
             )
-        return f"已生成并发送 {sent} 张图片({mode_tag})。"
+        return f"已生成并发送 {sent} 张图片。"
 
     async def generate_video(args: dict[str, Any]) -> str:
         check = await svc.quota.precheck(user, "calls", svc.quota.call_weight("video"))
@@ -178,9 +161,7 @@ def build_dispatcher(
             return check.denial_text()
         audio_bytes, audio_url, dur_ms = await svc.tts_api.synthesize(
             args["text"],
-            voice_id=args.get("voice_id", "male-qn-qingse"),
-            emotion=args.get("emotion"),
-            language_boost=args.get("language_boost"),
+            voice_id=args.get("voice_id"),
             audio_format="mp3",
         )
         if not audio_url and not audio_bytes:
@@ -194,14 +175,15 @@ def build_dispatcher(
             return "语音已合成,但当前场景(Guest 模式)无法投递,请到私聊使用。"
         await svc.quota.settle(user, "calls", svc.quota.call_weight("tts"),
                                chat_id=chat_id, kind="tts")
+        dur_note = f"(时长 {dur_ms / 1000:.1f} 秒)" if dur_ms else ""
         if rich_att is not None:
             return (
-                f"语音已生成并投递(时长 {dur_ms / 1000:.1f} 秒)。"
+                f"语音已生成并投递{dur_note}。"
                 "请在最终回复中把下面 Rich Markdown 音频块放在语义合适的位置;"
                 "必须保持 Rich Message 富文本。\n"
                 + rich_att.markdown
             )
-        return f"语音气泡已发送(时长 {dur_ms / 1000:.1f} 秒)。"
+        return f"语音气泡已发送{dur_note}。"
 
     async def generate_music(args: dict[str, Any]) -> str:
         check = await svc.quota.precheck(user, "calls", svc.quota.call_weight("music"))

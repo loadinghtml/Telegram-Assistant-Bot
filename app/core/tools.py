@@ -253,11 +253,9 @@ TOOL_SCHEMAS: list[dict[str, Any]] = [
 # 剔除后模型根本看不到这两个工具,不会尝试调用,从源头杜绝 Guest 写/读永久记忆。
 _MEMORY_TOOL_NAMES = frozenset({"save_memory", "search_memory"})
 
-# 依赖 MiniMax 媒体接口的工具(未配置 MINIMAX_API_KEYS 时剔除)
+# 依赖 MiniMax 专属接口的工具(已停用 MiniMax API 时默认剔除)
 _MINIMAX_MEDIA_TOOL_NAMES = frozenset({
-    "generate_image",
     "generate_video",
-    "synthesize_speech",
     "generate_music",
     "clone_voice",
     "design_voice",
@@ -265,7 +263,7 @@ _MINIMAX_MEDIA_TOOL_NAMES = frozenset({
 })
 
 
-def filter_tools(*, enable_memory: bool = True, enable_media: bool = True) -> list[dict[str, Any]]:
+def filter_tools(*, enable_memory: bool = True, enable_media: bool = False) -> list[dict[str, Any]]:
     """按运行能力过滤工具 schema 副本。"""
     excluded: set[str] = set()
     if not enable_memory:

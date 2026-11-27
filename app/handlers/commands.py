@@ -367,6 +367,9 @@ async def cmd_mmxquota(message: Message, user: User, svc: Services) -> None:
     if not require_role(user, "admin"):
         await message.answer("⛔ 需要管理员权限")
         return
+    if svc.quota_api is None:
+        await message.answer("ℹ️ 当前已使用 OpenAI Responses v1 模式,未启用 MiniMax API。")
+        return
     keys = svc.settings.minimax_keys
     if not keys:
         await message.answer("⚠️ 未配置 MINIMAX_API_KEYS")

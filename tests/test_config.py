@@ -8,7 +8,7 @@ def _settings(**kw) -> Settings:
     base = dict(
         _env_file=None,
         bot_token="123:abc",
-        minimax_api_keys="k1",
+        openai_api_keys="sk-1",
         mode="webhook",
         webhook_host="https://bot.example.com",
         webhook_secret="a-strong-random-secret",
@@ -48,6 +48,6 @@ def test_startup_requires_bot_token():
     assert any("BOT_TOKEN" in e for e in errs)
 
 
-def test_startup_requires_minimax_keys():
-    errs = _settings(minimax_api_keys="", minimax_api_key="").validate_for_startup()
-    assert any("MINIMAX_API_KEYS" in e for e in errs)
+def test_startup_requires_openai_keys():
+    errs = _settings(openai_api_keys="", openai_api_key="").validate_for_startup()
+    assert any("OPENAI_API_KEYS" in e for e in errs)

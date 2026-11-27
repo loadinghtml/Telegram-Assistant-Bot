@@ -116,7 +116,13 @@ class DirectDelivery:
             if caption:
                 kwargs["caption"] = sanitize_telegram_html(caption)
                 kwargs["parse_mode"] = "HTML"
-            await self._bot.send_photo(self._chat_id, URLInputFile(url), **kwargs)
+            if url.startswith("data:"):
+                import base64
+                _hdr, _, b64 = url.partition(",")
+                photo_file: Any = BufferedInputFile(base64.b64decode(b64), filename="image.png")
+            else:
+                photo_file = URLInputFile(url)
+            await self._bot.send_photo(self._chat_id, photo_file, **kwargs)
             return True
         except Exception as e:
             log.warning("图片直发失败", 会话=self._chat_id, 错误=str(e)[:120])

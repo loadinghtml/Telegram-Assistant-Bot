@@ -82,7 +82,7 @@ def build_app(dp: Dispatcher, bot: Bot, svc: Services) -> web.Application:
         return web.json_response({
             "ok": True,
             "后台任务数": svc.registry.count,
-            "MiniMaxKey数": svc.mmx.key_count,
+            "AIKey数": svc.responses_client.key_count,
         })
 
     app.router.add_post("/mmx/callback", mmx_callback)

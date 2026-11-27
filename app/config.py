@@ -24,36 +24,33 @@ class Settings(BaseSettings):
     mode: str = "webhook"  # webhook | polling
     superadmin_ids: str = ""
 
-    # ── AI 对话提供商 (OpenAI Responses v1 / MiniMax) ─────────
-    ai_provider: str = "responses"  # responses | minimax
+    # ── AI 对话与媒体提供商 (OpenAI Responses v1 / sub2api) ──────
+    ai_provider: str = "responses"
     openai_api_keys: str = ""
     openai_api_key: str = ""  # 兼容单 Key 变量 OPENAI_API_KEY
     openai_base_url: str = "https://api.openai.com/v1"
     openai_reasoning_effort: str = ""  # "" | low | medium | high
+    openai_tts_voice: str = "alloy"
 
-    # ── MiniMax (可选:用于图片/视频/语音/音乐/搜索等媒体工具) ─
-    # 多 Key:逗号分隔;兼容旧的单 Key 变量 MINIMAX_API_KEY
+    # ── 兼容保留字段(已停用 MiniMax API) ───────────────────────
     minimax_api_keys: str = ""
-    minimax_api_key: str = ""  # 兼容旧配置(单个 key)
+    minimax_api_key: str = ""
     minimax_base_url: str = "https://api.minimaxi.com/v1"
     mmx_callback_url: str = ""
-    # 回调端点鉴权:非空时,/mmx/callback 要求 ?token=<本值> 匹配,否则拒绝。
-    # 留空(默认)= 不校验(向后兼容)。建议生产配一个随机串。
     mmx_callback_secret: str = ""
 
     # ── 模型 ───────────────────────────────────────────────────
     model_chat: str = "gpt-4o"
     model_summary: str = "gpt-4o-mini"
-    model_tts: str = "speech-2.8-hd"
-    model_image: str = "image-01"
-    model_video: str = "MiniMax-Hailuo-2.3"
-    model_music: str = "music-2.6"
+    model_tts: str = "gpt-4o-mini-tts"
+    model_image: str = "gpt-image-1"
+    model_video: str = ""
+    model_music: str = ""
 
     # ── 搜索 / 抓取 ────────────────────────────────────────────
-    # MiniMax 搜索复用 MINIMAX_API_KEYS 首个 Key(Token Plan 订阅)
     firecrawl_api_key: str = ""
     brave_api_key: str = ""
-    search_order: str = "minimax,firecrawl,brave,duckduckgo"
+    search_order: str = "duckduckgo,firecrawl,brave"
     search_result_count: int = 5
     search_retry: int = 1
     minimax_search_timeout_s: float = 15.0
@@ -132,10 +129,8 @@ class Settings(BaseSettings):
         errors: list[str] = []
         if not self.bot_token.strip():
             errors.append("缺少 BOT_TOKEN(复制 .env.example 为 .env 并填写)")
-        if self.ai_provider == "responses" and not self.openai_keys:
-            errors.append("AI_PROVIDER=responses 时必须配置 OPENAI_API_KEYS(或 OPENAI_API_KEY)")
-        if self.ai_provider == "minimax" and not self.minimax_keys:
-            errors.append("AI_PROVIDER=minimax 时必须配置 MINIMAX_API_KEYS")
+        if not self.openai_keys:
+            errors.append("缺少 OPENAI_API_KEYS(或 OPENAI_API_KEY)")
         if self.mode == "webhook":
             if not self.webhook_host.strip():
                 errors.append("webhook 模式必须配置 WEBHOOK_HOST(TLS 由反代提供)")
