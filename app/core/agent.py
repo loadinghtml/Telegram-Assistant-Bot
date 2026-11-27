@@ -76,8 +76,15 @@ class Agent:
             # 每轮流式开始前显示「正在处理」(首轮亦然,占位阶段即可见)
             await renderer.set_status(_STATUS_THINKING)
 
-            # 最后一轮收尾禁用工具,确保模型基于已获取结果直接作答而不被截断
-            round_tools = [] if round_no > MAX_TOOL_ROUNDS else tools
+            # 最后一轮收尾禁用工具并明确提示模型直接作答,防止模型因历史里有 tool_call 而继续幻觉调用
+            if round_no > MAX_TOOL_ROUNDS:
+                round_tools: list[dict[str, Any]] = []
+                convo.append({
+                    "role": "user",
+                    "content": "[系统提示] 搜索与抓取轮次已达上限，禁止再调用任何工具。请直接根据上面已获得的信息，用完整、清晰的中文回答用户的问题。",
+                })
+            else:
+                round_tools = tools
 
             try:
                 async for ev in self._chat.stream_chat(convo, tools=round_tools):
