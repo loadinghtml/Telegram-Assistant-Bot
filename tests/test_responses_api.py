@@ -198,6 +198,35 @@ def test_settings_validation_and_filter_tools():
     assert "generate_video" not in names
     assert "generate_music" not in names
 
+    hidden = filter_tools(enable_memory=True, enable_media=False,
+                          enable_image=False, enable_tts=False)
+    hidden_names = {t["function"]["name"] for t in hidden}
+    assert "generate_image" not in hidden_names
+    assert "synthesize_speech" not in hidden_names
+
+
+async def test_gemini_responses_image_generation():
+    def gemini_img_handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.path == "/v1/responses"
+        body = json.loads(request.content.decode("utf-8"))
+        assert body["model"] == "gemini-3.1-flash-image"
+        return httpx.Response(200, json={
+            "output": [{
+                "type": "message",
+                "content": [{
+                    "type": "output_text",
+                    "text": "![image](data:image/jpeg;base64,/9j/4AAQ)",
+                }],
+            }],
+        })
+
+    c = ResponsesClient(["sk-1"], "https://sub2api.example.com/v1")
+    c._http = httpx.AsyncClient(transport=httpx.MockTransport(gemini_img_handler))
+    img_api = OpenAIImageAPI(c, "gemini-3.1-flash-image")
+    urls = await img_api.generate("a red apple", aspect_ratio="16:9")
+    await c.close()
+    assert urls == ["data:image/jpeg;base64,/9j/4AAQ"]
+
 
 async def test_openai_image_and_tts_adapters():
     def img_handler(request: httpx.Request) -> httpx.Response:

@@ -263,13 +263,23 @@ _MINIMAX_MEDIA_TOOL_NAMES = frozenset({
 })
 
 
-def filter_tools(*, enable_memory: bool = True, enable_media: bool = False) -> list[dict[str, Any]]:
+def filter_tools(
+    *,
+    enable_memory: bool = True,
+    enable_media: bool = False,
+    enable_image: bool = True,
+    enable_tts: bool = True,
+) -> list[dict[str, Any]]:
     """按运行能力过滤工具 schema 副本。"""
     excluded: set[str] = set()
     if not enable_memory:
         excluded.update(_MEMORY_TOOL_NAMES)
     if not enable_media:
         excluded.update(_MINIMAX_MEDIA_TOOL_NAMES)
+    if not enable_image:
+        excluded.add("generate_image")
+    if not enable_tts:
+        excluded.add("synthesize_speech")
     if not excluded:
         return list(TOOL_SCHEMAS)
     return [t for t in TOOL_SCHEMAS if t["function"]["name"] not in excluded]

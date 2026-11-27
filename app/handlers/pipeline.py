@@ -485,10 +485,12 @@ async def run_chat_pipeline(
                                       delivery, references=references,
                                       enable_memory=enable_memory)
         # Guest(enable_memory=False):从工具 schema 中剔除记忆工具;
-        # 未配置 MINIMAX_API_KEYS 时剔除 MiniMax 专属媒体工具。
+        # 未配置 MODEL_IMAGE / MODEL_TTS 时自动隐藏对应工具。
         active_tools = filter_tools(
             enable_memory=enable_memory,
             enable_media=(svc.mmx is not None),
+            enable_image=(svc.image_api is not None),
+            enable_tts=(svc.tts_api is not None),
         )
         result = await svc.agent.run(messages, renderer, dispatcher,
                                      tools=active_tools,

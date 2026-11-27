@@ -71,11 +71,17 @@ class Services:
             settings.model_chat,
             reasoning_effort=settings.openai_reasoning_effort,
         )
-        self.image_api = OpenAIImageAPI(self.responses_client, settings.model_image)
-        self.tts_api = OpenAITTSAPI(
-            self.responses_client,
-            settings.model_tts,
-            default_voice=settings.openai_tts_voice,
+        self.image_api = (
+            OpenAIImageAPI(self.responses_client, settings.model_image.strip())
+            if settings.model_image.strip() else None
+        )
+        self.tts_api = (
+            OpenAITTSAPI(
+                self.responses_client,
+                settings.model_tts.strip(),
+                default_voice=settings.openai_tts_voice,
+            )
+            if settings.model_tts.strip() else None
         )
 
         # 搜索(独立 httpx 单例)
